@@ -28,7 +28,7 @@ const {
   DOCUMENT_GROUP_CHAT_ID, DOCUMENT_TOPIC_ID,
 } = require('./documentCollection');
 const { createProfileService, normalizeStatus } = require('./profileReport');
-const { resolveDbColumns, mergeStudent, DB_LAST_COL } = require('./studentData');
+const { resolveDbColumns, mergeStudent, DB_LAST_COL, norm: normHeader } = require('./studentData');
 const { formatStaffProfile } = require('./staffProfile');
 
 const app = express();
@@ -246,7 +246,7 @@ async function findRowByContractId(contractId) {
   if (!rows) return null;
   // Ko'rinmas belgilarni (NBSP, zero-width space) ham tozalaymiz —
   // Sheets'dan nusxalanganda bunday belgilar tez-tez kelib qoladi.
-  const clean = (v) => String(v).replace(/[\u00A0\u200B\uFEFF]/g, '').trim().toUpperCase();
+  const clean = (v) => String(v).replace(/[ ​﻿]/g, '').trim().toUpperCase();
   const normalizedInput = clean(contractId);
   for (let i = 0; i < rows.length; i++) {
     if (rows[i] && clean(rows[i][0]) === normalizedInput) {
@@ -628,8 +628,8 @@ function buildStepKeyboard(step) {
 function buildConfirmSummaryKeyboard() {
   return {
     inline_keyboard: [[
-      { text: 'Tasdiqlash \u2705', callback_data: 'confirm:yes' },
-      { text: 'Tahrirlash \u270f\ufe0f', callback_data: 'confirm:edit' },
+      { text: 'Tasdiqlash ✅', callback_data: 'confirm:yes' },
+      { text: 'Tahrirlash ✏️', callback_data: 'confirm:edit' },
     ]],
   };
 }
@@ -648,7 +648,8 @@ const DB_COL = {
   ID: 5, FULL_NAME: 6, UNIVERSITY_1: 7, UNIVERSITY_2: 8, AGREEMENT: 9,
   CERT_STATUS: 10, CERTIFICATE: 11, SCORE: 12,
   BRANCH: 13, PHONE: 18, MISSING_DOCS: 41, IZOH: 42, CHAT_ID: 43,
-  LAST_NOTIFIED_STATUS: 44, // AS — bot oxirgi xabar bergan STATUS qiymati
+  // Bot oxirgi xabar bergan STATUS endi "STATUS_LOG" sarlavhali ustunda
+  // (hozir BE) — u sarlavha nomi bo'yicha topiladi, bu yerda indeks yo'q.
 };
 
 // ---------------------------------------------------------------------
@@ -1021,32 +1022,32 @@ async function findStudentChatId(contractId) {
 // dastlabki variant, o'zgartirish uchun faqat shu ro'yxatni tahrirlang.
 const STATUS_MESSAGES = {
   'SHARTNOMA QILDI': 'Siz biz bilan shartnoma tuzdingiz. Keyingi bosqichga o\'tish uchun boshlang\'ich to\'lovni amalga oshirishingiz kerak.',
-  "TO'LOV QILMADI": '\ud83c\udf93 Keyingi bosqichga o\u2018tishga tayyormisiz?\n\n'
-    + 'Hurmatli mijoz, sizning ma\u2019lumotlaringiz qabul qilindi va endi universitetlarga '
-    + 'hujjat topshirish jarayonining keyingi bosqichiga o\u2018tish vaqti keldi. \ud83d\ude80\n\n'
+  "TO'LOV QILMADI": '🎓 Keyingi bosqichga o‘tishga tayyormisiz?\n\n'
+    + 'Hurmatli mijoz, sizning ma’lumotlaringiz qabul qilindi va endi universitetlarga '
+    + 'hujjat topshirish jarayonining keyingi bosqichiga o‘tish vaqti keldi. 🚀\n\n'
     + 'Siz tanlagan universitetlarga hujjatlaringizni tayyorlash va topshirish jarayonini '
-    + 'boshlashimiz uchun boshlang\u2018ich to\u2018lovni amalga oshirishingiz kerak.\n\n'
-    + '\ud83d\udcb3 To\u2018lov amalga oshirilgach:\n'
-    + '\u2705 Hujjatlaringizni tayyorlash jarayoni boshlanadi\n'
-    + '\u2705 Tanlagan universitetlaringiz bo\u2018yicha ishlar davom ettiriladi\n'
-    + '\u2705 Keyingi bosqichlarga o\u2018tasiz\n'
-    + '\u2705 Maqsadingiz \u2014 xorijda ta\u2019lim olishga yana bir qadam yaqinlashasiz! \ud83c\udf93\ud83c\udf0f\n\n'
-    + '\u23f3 Muhim: boshlang\u2018ich to\u2018lov amalga oshirilmaguncha hujjatlarni '
+    + 'boshlashimiz uchun boshlang‘ich to‘lovni amalga oshirishingiz kerak.\n\n'
+    + '💳 To‘lov amalga oshirilgach:\n'
+    + '✅ Hujjatlaringizni tayyorlash jarayoni boshlanadi\n'
+    + '✅ Tanlagan universitetlaringiz bo‘yicha ishlar davom ettiriladi\n'
+    + '✅ Keyingi bosqichlarga o‘tasiz\n'
+    + '✅ Maqsadingiz — xorijda ta’lim olishga yana bir qadam yaqinlashasiz! 🎓🌏\n\n'
+    + '⏳ Muhim: boshlang‘ich to‘lov amalga oshirilmaguncha hujjatlarni '
     + 'tayyorlash jarayoni boshlanmaydi.\n\n'
-    + 'Bugun bir qadam tashlang \u2014 ertangi natijangizni bugundan boshlang! \ud83d\udd25',
+    + 'Bugun bir qadam tashlang — ertangi natijangizni bugundan boshlang! 🔥',
   "TO'LOV QILDI": 'Sizning boshlang\'ich to\'lovingiz amalga oshirilgan. Keyingi bosqichga darhol o\'tishimiz uchun hujjatlaringizni to\'liq taqdim qilishingiz kerak!',
-  "HUJJAT YIG'ILMOQDA": '\ud83c\uddf0\ud83c\uddf7 Koreyada o\u2018qish maqsadingiz sari navbatdagi qadam \u2014 '
-    + 'hujjatlaringizni to\u2018liq topshirish!\n\n'
-    + 'Siz jarayonni boshladingiz. Endi eng muhim vazifa \u2014 hujjatlarni imkon qadar tezroq '
-    + 'yig\u2018ib, bizga yuborish. \ud83d\udcd1\ud83d\ude80\n\n'
+  "HUJJAT YIG'ILMOQDA": '🇰🇷 Koreyada o‘qish maqsadingiz sari navbatdagi qadam — '
+    + 'hujjatlaringizni to‘liq topshirish!\n\n'
+    + 'Siz jarayonni boshladingiz. Endi eng muhim vazifa — hujjatlarni imkon qadar tezroq '
+    + 'yig‘ib, bizga yuborish. 📑🚀\n\n'
     + 'Har bir yuborilgan hujjat sizni universitetga topshirish bosqichiga bir qadam yaqinlashtiradi.\n\n'
-    + '\ud83d\udd25 Hujjatlaringiz to\u2018liq bo\u2018lsa:\n'
-    + '\u2705 Hujjatlaringizni tayyorlashni boshlaymiz\n'
-    + '\u2705 Tanlagan universitetlaringizga topshirish jarayonini boshlaymiz\n'
-    + '\u2705 Siz keyingi bosqichga o\u2018tasiz\n\n'
-    + '\u23f3 Vaqtni cho\u2018zmasdan, yetishmayotgan hujjatlarni bugunoq yuboring.\n\n'
-    + 'Bugun yuborgan bitta hujjatingiz \u2014 ertangi katta maqsadingizga qo\u2018yilgan yana bir qadam. \ud83c\uddf0\ud83c\uddf7\ud83c\udf93\n\n'
-    + '\ud83d\udc49 Hujjatlarni yuborishni boshlang va Koreyadagi ta\u2019lim sari yo\u2018lingizni tezlashtiring!',
+    + '🔥 Hujjatlaringiz to‘liq bo‘lsa:\n'
+    + '✅ Hujjatlaringizni tayyorlashni boshlaymiz\n'
+    + '✅ Tanlagan universitetlaringizga topshirish jarayonini boshlaymiz\n'
+    + '✅ Siz keyingi bosqichga o‘tasiz\n\n'
+    + '⏳ Vaqtni cho‘zmasdan, yetishmayotgan hujjatlarni bugunoq yuboring.\n\n'
+    + 'Bugun yuborgan bitta hujjatingiz — ertangi katta maqsadingizga qo‘yilgan yana bir qadam. 🇰🇷🎓\n\n'
+    + '👉 Hujjatlarni yuborishni boshlang va Koreyadagi ta’lim sari yo‘lingizni tezlashtiring!',
   "HUJJAT TO'LIQ": 'Barcha hujjatlaringiz qabul qilindi. Mutaxassislarimiz ularni tekshirmoqda.',
   'HUJJAT TAYYOR': 'Hujjatlaringiz universitetga topshirishga tayyorlandi.',
   'UNIVERSITY 1 TOPSHIRILDI': 'Hujjatlaringiz birinchi universitetga topshirildi. Natijani kutmoqdamiz.',
@@ -1670,7 +1671,7 @@ function buildEditFieldKeyboard() {
     seen.add(s.sheetCol);
     rows.push([{ text: s.label || key, callback_data: `edit:${key}` }]);
   }
-  rows.push([{ text: '\u2190 Bekor qilish', callback_data: 'edit:cancel' }]);
+  rows.push([{ text: '← Bekor qilish', callback_data: 'edit:cancel' }]);
   return { inline_keyboard: rows };
 }
 
@@ -1734,7 +1735,7 @@ function isTerminalStepKey(stepKey) {
  * @returns {Object|null} to'g'ri qatorning rowData'si yoki null
  */
 async function verifySessionRow(session, rowData) {
-  const clean = (v) => String(v || '').replace(/[ ​﻿]/g, '').trim().toUpperCase();
+  const clean = (v) => String(v || '').replace(/[ ​﻿]/g, '').trim().toUpperCase();
   if (!session.contractId || clean(rowData.H) === clean(session.contractId)) return rowData;
   console.error(`QATOR SILJIGAN: sessiya qatori ${session.row} da ID "${rowData.H}", kutilgan "${session.contractId}". Qayta qidirilmoqda.`);
   const newRow = await findRowByContractId(session.contractId);
@@ -1757,7 +1758,7 @@ async function verifySessionRow(session, rowData) {
  */
 async function ensureSessionRow(chatId, session) {
   if (!session || !session.row || !session.contractId) return true;
-  const clean = (v) => String(v || '').replace(/[ ​﻿]/g, '').trim().toUpperCase();
+  const clean = (v) => String(v || '').replace(/[ ​﻿]/g, '').trim().toUpperCase();
   const res = await readSheetRange(`${DRAFT_SHEET}!H${session.row}:H${session.row}`);
   const idAtRow = res && res[0] && res[0][0];
   if (clean(idAtRow) === clean(session.contractId)) return true;
@@ -3062,7 +3063,7 @@ async function processUpdate(body) {
           await sendMessage(studentChatId,
             'Tabriklaymiz! Siz viza olish bosqichiga o\'tdingiz.\n\n' +
             'Endi quyidagi hujjatlarni taqdim qilishingiz kerak:\n' +
-            '\u2022 KDB\n\u2022 Ota-ona Bank statement (Elchixona uchun)\n\n' +
+            '• KDB\n• Ota-ona Bank statement (Elchixona uchun)\n\n' +
             'Hujjatlarni yuborish uchun quyidagi tugmalardan foydalaning.',
             buildDocumentMenuKeyboard(newMissing));
           results.push(`${id} — bajarildi, talabaga xabar berildi`);
@@ -3096,9 +3097,9 @@ async function processUpdate(body) {
         await sendMessage(chatId,
           `"${text.trim()}" — bunday shartnoma DRAFT sahifasida topilmadi.\n\n`
           + 'Tekshiring:\n'
-          + '\u2022 Shartnoma raqami DRAFT sahifasining D ustunida borligini\n'
-          + '\u2022 Katta/kichik harf muammo emas, lekin belgilar (chiziqcha, bo\'sh joy) aniq mos kelishi kerak\n'
-          + '\u2022 Agar bu talaba allaqachon DB\'ga ko\'chirilgan bo\'lsa, DRAFT\'da qatori qolmagan bo\'lishi mumkin\n\n'
+          + '• Shartnoma raqami DRAFT sahifasining D ustunida borligini\n'
+          + '• Katta/kichik harf muammo emas, lekin belgilar (chiziqcha, bo\'sh joy) aniq mos kelishi kerak\n'
+          + '• Agar bu talaba allaqachon DB\'ga ko\'chirilgan bo\'lsa, DRAFT\'da qatori qolmagan bo\'lishi mumkin\n\n'
           + 'Qayta kiriting:');
         return;
       }
@@ -3202,14 +3203,14 @@ async function processUpdate(body) {
       // to'g'ridan-to'g'ri davom etadi.
       userStates.set(chatId, { mode: 'in_form', row: rowNum, contractId: contractIdUpper, editing: false });
       await sendMessage(chatId,
-        'Shartnomangiz muvaffaqiyatli tasdiqlandi. Endi esa hujjatlaringiz bo\u2018yicha '
-        + 'ma\u2019lumotlarni kiritish va keyingi jarayonlarni boshlashga kirishamiz. \ud83d\udcd1\n\n'
+        'Shartnomangiz muvaffaqiyatli tasdiqlandi. Endi esa hujjatlaringiz bo‘yicha '
+        + 'ma’lumotlarni kiritish va keyingi jarayonlarni boshlashga kirishamiz. 📑\n\n'
         + 'Keyingi bosqichlarda taqdim qiladigan ma\'lumotlaringiz va hujjatlaringiz '
         + 'universitetga topshirish bosqichi va elchixonadan viza olish bosqichlarida '
         + 'foydalaniladi, shuning uchun ma\'lumotlaringizni to\'g\'ri taqdim qilishingiz '
         + 'muhim ahamiyat kasb etadi.\n\n'
         + 'ESLATMA: Noto\'g\'ri taqdim qilgan ma\'lumotlar salbiy natijalarga olib kelishi '
-        + 'mumkin. Iltimos e\'tiborli bo\'ling\u2757\ufe0f',
+        + 'mumkin. Iltimos e\'tiborli bo\'ling❗️',
         keyboardForUser(chatId));
       await renderStep(chatId, rowNum, stepKey, {});
       return;
@@ -3391,7 +3392,7 @@ async function finalizeDocReturn(adminChatId, session, sampleFileId, sampleFileT
     if (studentChatId) {
       const labels = session.selectedCodes.map((code) => {
         const doc = DOCUMENT_TYPES.find((d) => d.code === code);
-        return `\u2022 ${doc ? doc.label : code}`;
+        return `• ${doc ? doc.label : code}`;
       }).join('\n');
 
       let msg = `⚠️ HUJJAT QAYTA SO'RALMOQDA\n\n`
@@ -4113,7 +4114,7 @@ async function handleCallbackInner(callback) {
       userStates.set(chatId, s);
       const labels = s.selectedCodes.map((code) => {
         const doc = DOCUMENT_TYPES.find((d) => d.code === code);
-        return `\u2022 ${doc ? doc.label : code}`;
+        return `• ${doc ? doc.label : code}`;
       }).join('\n');
       await sendMessage(chatId,
         `Qaytariladigan hujjatlar:\n${labels}\n\n`
@@ -4195,14 +4196,14 @@ async function handleCallbackInner(callback) {
     const { row: rowNum, contractId, stepKey } = session;
     userStates.set(chatId, { mode: 'in_form', row: rowNum, contractId, editing: false });
     await sendMessage(chatId,
-      'Shartnomangiz muvaffaqiyatli tasdiqlandi. Endi esa hujjatlaringiz bo\u2018yicha '
-      + 'ma\u2019lumotlarni kiritish va keyingi jarayonlarni boshlashga kirishamiz. \ud83d\udcd1\n\n'
+      'Shartnomangiz muvaffaqiyatli tasdiqlandi. Endi esa hujjatlaringiz bo‘yicha '
+      + 'ma’lumotlarni kiritish va keyingi jarayonlarni boshlashga kirishamiz. 📑\n\n'
       + 'Keyingi bosqichlarda taqdim qiladigan ma\'lumotlaringiz va hujjatlaringiz '
       + 'universitetga topshirish bosqichi va elchixonadan viza olish bosqichlarida '
       + 'foydalaniladi, shuning uchun ma\'lumotlaringizni to\'g\'ri taqdim qilishingiz '
       + 'muhim ahamiyat kasb etadi.\n\n'
       + 'ESLATMA: Noto\'g\'ri taqdim qilgan ma\'lumotlar salbiy natijalarga olib kelishi '
-      + 'mumkin. Iltimos e\'tiborli bo\'ling\u2757\ufe0f',
+      + 'mumkin. Iltimos e\'tiborli bo\'ling❗️',
       keyboardForUser(chatId));
     await renderStep(chatId, rowNum, stepKey, {});
     return;
@@ -4523,38 +4524,90 @@ let paymentTickRunning = false;
 // STATUS O'ZGARISHI KUZATUVI — DB!D (STATUS) ustuni hodim tomonidan
 // qo'lda o'zgartirilganda, bot buni avtomatik payqab, talabaga
 // STATUS_MESSAGES'dagi mos matnni yuboradi. Har 5 daqiqada tekshiradi.
-// DB!AS (LAST_NOTIFIED_STATUS) orqali qayta xabar yubormaslik
-// ta'minlanadi.
+//
+// BOT XOTIRASI — "STATUS_LOG" sarlavhali ustun (hozir BE). Avval AS
+// ustuni edi. Bot shu ustunga talabaga oxirgi marta xabar qilingan
+// statusni yozadi va keyingi safar D bilan solishtiradi.
+//  • Ustun SARLAVHA NOMI bo'yicha topiladi — kimdir ustun qo'shsa yoki
+//    o'chirsa ham bot to'g'ri ustunga yozadi.
+//  • "STATUS_LOG" sarlavhasi topilmasa bot HECH QAYERGA yozmaydi va
+//    adminga ogohlantirish yuboradi (boshqa ma'lumot ustidan yozib
+//    yubormaslik uchun).
+//  • Yozishdan oldin shu qatordagi ID qayta tekshiriladi — jamoa shu
+//    paytda DB'ni saralagan bo'lsa, boshqa talabaning katagiga yozilmaydi.
 // =====================================================================
 
+const STATUS_LOG_HEADER = 'STATUS_LOG';
+const STATUS_WATCH_LAST_COL = 'BZ';           // STATUS_LOG BF'dan o'ngga surilsa ham topilsin
+const STATUS_LOG_WARN_EVERY_MS = 6 * 3600000; // adminni 6 soatda ko'pi bilan 1 marta ogohlantirish
+let statusLogWarnedAt = 0;
 let statusWatchTickRunning = false;
+
+/** "STATUS_LOG", "status log", "Status_Log " — hammasi bir xil. */
+function isStatusLogHeader(h) {
+  return normHeader(h).replace(/[\s-]+/g, '_') === STATUS_LOG_HEADER;
+}
 
 async function runStatusWatchTick() {
   if (statusWatchTickRunning) return;
   statusWatchTickRunning = true;
   try {
-    const rows = await readSheetRange(`${DB_SHEET}!A2:AS3000`);
-    if (!rows) return;
+    const all = await readSheetRange(`${DB_SHEET}!A1:${STATUS_WATCH_LAST_COL}3000`);
+    if (!all || !all.length) return;
+    const header = all[0] || [];
 
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
+    const logIdx = header.findIndex(isStatusLogHeader);
+    if (logIdx === -1) {
+      console.error(`Status kuzatuv TO'XTATILDI: DB sahifasida "${STATUS_LOG_HEADER}" sarlavhali ustun topilmadi.`);
+      if (ADMIN_NOTIFY_CHAT_ID && Date.now() - statusLogWarnedAt > STATUS_LOG_WARN_EVERY_MS) {
+        statusLogWarnedAt = Date.now();
+        sendMessage(ADMIN_NOTIFY_CHAT_ID,
+          `⚠️ Status xabarlari to'xtab turibdi.\n\nDB sahifasida "${STATUS_LOG_HEADER}" sarlavhali ustun topilmadi. `
+          + `BE1 katagiga aynan ${STATUS_LOG_HEADER} deb yozing — bot 5 daqiqa ichida o'zi ishga tushadi.`)
+          .catch(() => {});
+      }
+      return;
+    }
+
+    const cols = resolveDbColumns(header).idx;
+    const idIdx = cols.id;
+    const stIdx = cols.status;
+    const chatIdx = cols.chatId;
+    if (idIdx < 0 || stIdx < 0 || chatIdx < 0) {
+      console.error(`Status kuzatuv: DB'da ID/STATUS/CHAT_ID ustuni topilmadi (id=${idIdx}, status=${stIdx}, chat=${chatIdx}).`);
+      return;
+    }
+    const logCol = colIndexToLetter(logIdx + 1);
+    const idCol = colIndexToLetter(idIdx + 1);
+    const up = (v) => String(v || '').replace(/[ ​﻿]/g, '').trim().toUpperCase();
+
+    for (let i = 1; i < all.length; i++) {
+      const row = all[i];
       if (!row) continue;
-      const rowNum = i + 2;
-      const contractId = String(row[DB_COL.ID] || '').trim();
-      const status = String(row[DB_COL.STATUS] || '').trim();
-      const chatId = String(row[DB_COL.CHAT_ID] || '').trim();
-      const lastNotified = String(row[DB_COL.LAST_NOTIFIED_STATUS] || '').trim();
+      const rowNum = i + 1;
+      const contractId = String(row[idIdx] || '').trim();
+      const status = String(row[stIdx] || '').trim();
+      const chatId = String(row[chatIdx] || '').trim();
+      const lastNotified = String(row[logIdx] || '').trim();
 
       if (!contractId || !status || !chatId) continue;
       if (status === lastNotified) continue; // o'zgarish yo'q
 
-      // MUHIM: agar AS hali bo'sh bo'lsa (bu qator uchun birinchi
-      // marta tekshirilmoqda — masalan yangi ustun qo'shilgandan
-      // keyingi birinchi tick), xabar YUBORILMAYDI — faqat asos
-      // (baseline) o'rnatiladi. Aks holda deploy paytida BARCHA
-      // talabalarga notoentr xabar ketib qoladi.
+      // QATOR SILJISHI HIMOYASI: tick boshida o'qilgan qator raqami
+      // hali shu talabanikimi? (Yozish daqiqasiga 45 ta bilan cheklangan,
+      // ko'p o'zgarish bo'lsa tick bir necha daqiqa davom etadi.)
+      const check = await readSheetRange(`${DB_SHEET}!${idCol}${rowNum}:${idCol}${rowNum}`);
+      const idNow = check && check[0] && check[0][0];
+      if (up(idNow) !== up(contractId)) {
+        console.warn(`Status kuzatuv: qator ${rowNum} surilgan ("${contractId}" -> "${idNow || ''}"), keyingi tekshiruvda qayta ko'riladi.`);
+        continue;
+      }
+
+      // Bu qator uchun birinchi tekshiruv (STATUS_LOG bo'sh) — xabar
+      // YUBORILMAYDI, faqat asos o'rnatiladi. Aks holda yangi ustunga
+      // o'tilgan kuni BARCHA talabalarga ortiqcha xabar ketardi.
       const isFirstCheck = lastNotified === '';
-      await updateCell(`${DB_SHEET}!AS${rowNum}`, status);
+      await updateCell(`${DB_SHEET}!${logCol}${rowNum}`, status);
       if (isFirstCheck) continue;
 
       const msg = statusMessageFor(status, row);
@@ -4966,3 +5019,6 @@ app.listen(PORT, () => {
   setInterval(() => profileService.runTick(), 5 * 60 * 1000);
   console.log(`Shaxsiy PDF hisobot: avtomatik yuborish ${PROFILE_AUTO_SEND ? 'YOQILGAN' : 'o\'chirilgan (/profil bilan sinash mumkin)'}`);
 });
+
+// Testlar uchun (ishlab chiqarishga ta'sir qilmaydi)
+module.exports = { runStatusWatchTick };
