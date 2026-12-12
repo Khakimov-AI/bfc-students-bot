@@ -71,11 +71,16 @@ const FIELDS = [
 
 const DB_LAST_COL = 'BF'; // 58-ustun
 
-const norm = (h) => String(h || '').replace(/[ ​﻿]/g, ' ').replace(/\s+/g, ' ').replace(/[‘’`ʻ]/g, "'").trim().toUpperCase();
-const clean = (v) => String(v == null ? '' : v).replace(/[ ​﻿]/g, ' ').trim();
+const norm = (h) => String(h || '').replace(/[ ​﻿]/g, ' ').replace(/\s+/g, ' ').replace(/[‘’`ʻ]/g, "'").trim().toUpperCase();
+const clean = (v) => String(v == null ? '' : v).replace(/[ ​﻿]/g, ' ').trim();
 
 /**
  * Sarlavha qatori bo'yicha ustun indekslarini aniqlaydi.
+ * Sarlavha topilmasa standart indeks olinadi — LEKIN faqat o'sha joy bo'sh
+ * bo'lsa. Agar standart joyda BOSHQA sarlavha turgan bo'lsa (masalan BE
+ * ustuniga "UNIVERSITY 3" o'rniga "STATUS_LOG" yozilgan), u ustun
+ * ishlatilmaydi (-1 → qiymat bo'sh). Aks holda bot xizmat ma'lumotini
+ * talaba ma'lumoti deb ko'rsatib yuborardi.
  * @returns {{ idx: Object<string,number>, moved: string[], missing: string[] }}
  */
 function resolveDbColumns(headerRow) {
@@ -85,7 +90,12 @@ function resolveDbColumns(headerRow) {
     const want = norm(header);
     if (headers[def] === want) { idx[key] = def; continue; }
     const found = headers.indexOf(want);
-    if (found !== -1) { idx[key] = found; moved.push(`${header}: ${def + 1} → ${found + 1}`); } else { idx[key] = def; if (headers.length) missing.push(header); }
+    if (found !== -1) {
+      idx[key] = found; moved.push(`${header}: ${def + 1} → ${found + 1}`);
+    } else {
+      idx[key] = headers[def] ? -1 : def;
+      if (headers.length) missing.push(header);
+    }
   }
   return { idx, moved, missing };
 }
@@ -111,7 +121,7 @@ const DRAFT_HUMAN = {
 function mergeStudent(dbRow, idx, draft) {
   const values = {}; const fromDraft = new Set();
   for (const [key, , , draftCol] of FIELDS) {
-    const dbVal = clean(dbRow ? dbRow[idx[key]] : '');
+    const dbVal = clean(dbRow && idx[key] >= 0 ? dbRow[idx[key]] : '');
     if (dbVal) { values[key] = dbVal; continue; }
     const dv = draft && draftCol ? clean(draft[draftCol]) : '';
     if (dv) {
